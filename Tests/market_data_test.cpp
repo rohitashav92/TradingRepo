@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "coinbase/live_quotes.hpp"
+#include "coinbase/coinbase_quote_provider.hpp"
 #include<iostream>
 #include "quote_collector.hpp"
 #include "spread_monitor.hpp"
@@ -9,11 +10,11 @@
 
 TEST(LiveQuotesTest, ReceivesBitcoinQuote)
 {
-
+    CoinBaseQuoteProvider coinbase;
 
     for(int i =0; i<10; i++)
     {
-            Quote q = getQuote("BTC-USD");
+            Quote q = coinbase.getQuote("BTC-USD");
             std::cout << q.symbol << " "
                         << q.bid << " "
                         << q.ask << " "
@@ -28,12 +29,12 @@ TEST(LiveQuotesTest, ReceivesBitcoinQuote)
 
 TEST(LiveQuotesTest, ReceivesNewBitcoinQuote)
 {
-
+    CoinBaseQuoteProvider coinbase;
     int count=0;
-    Quote lastq = getQuote("BTC-USD");
+    Quote lastq = coinbase.getQuote("BTC-USD");
     while(count<10)
     {
-            Quote q = getQuote("BTC-USD");
+            Quote q = coinbase.getQuote("BTC-USD");
             if (q!=lastq)           
             {
                 std::cout << q.bid << " " << q.ask << std::endl;
@@ -46,7 +47,8 @@ TEST(LiveQuotesTest, ReceivesNewBitcoinQuote)
 
 TEST(SpreadMontiorTest, MaxSpreadTest)
 {
-    QuoteCollector collector("BTC-USD", 5);
+    CoinBaseQuoteProvider coinbase;
+    QuoteCollector collector("BTC-USD", 5, &coinbase);
     SpreadMonitor sm(collector.get_quotes());
     std::cout<<sm.get_max_ask()<<" "
         <<sm.get_max_bid()<<" "
@@ -57,7 +59,8 @@ TEST(SpreadMontiorTest, MaxSpreadTest)
 
 TEST(SpreadMontiorTest, SpreadRelationTest)
 {
-    QuoteCollector collector("BTC-USD", 5);
+    CoinBaseQuoteProvider coinbase;
+    QuoteCollector collector("BTC-USD", 5, &coinbase);
     SpreadMonitor sm(collector.get_quotes());
     std::cout<<sm.get_max_ask()<<" "
         <<sm.get_max_bid()<<" "
@@ -71,7 +74,8 @@ TEST(SpreadMontiorTest, SpreadRelationTest)
 
 TEST(BidMovementTest, FiveQuotesGiveFourBidComparisons)
 {
-    QuoteCollector collector("BTC-USD", 5);
+    CoinBaseQuoteProvider coinbase;
+    QuoteCollector collector("BTC-USD", 5, &coinbase);
     MovementMonitor mm(collector.get_quotes());
     int total = mm.get_bid_increases() + mm.get_bid_decreases() + mm.get_bid_unchanged();
 
