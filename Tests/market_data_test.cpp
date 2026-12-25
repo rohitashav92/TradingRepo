@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-#include "live_quotes.hpp"
+#include "coinbase/live_quotes.hpp"
 #include<iostream>
 #include "quote_collector.hpp"
 #include "spread_monitor.hpp"
@@ -110,4 +110,21 @@ TEST(MovementMonitorTest, FixedQuotes)
     EXPECT_EQ(mm.get_ask_increases(), 2);
     EXPECT_EQ(mm.get_ask_decreases(), 0);
     EXPECT_EQ(mm.get_ask_unchanged(), 1);
+}
+
+TEST(PriceTest, ConvertsExactPrices)
+{
+    EXPECT_EQ(parseCoinbasePrice("123.45"), 12345000);
+    EXPECT_EQ(parseCoinbasePrice("0.00001"), 1);
+    EXPECT_EQ(parseCoinbasePrice("5.12000000"), 512000);
+    EXPECT_EQ(parseCoinbasePrice("92233720368547.75807"), INT64_MAX);
+}
+
+TEST(PriceTest, RejectsInvalidPrices)
+{
+    EXPECT_THROW(parseCoinbasePrice("-1"), std::runtime_error);
+    EXPECT_THROW(parseCoinbasePrice("1e2"), std::runtime_error);
+    EXPECT_THROW(parseCoinbasePrice("1.2.3"), std::runtime_error);
+    EXPECT_THROW(parseCoinbasePrice("1.000001"), std::runtime_error);
+    EXPECT_THROW(parseCoinbasePrice("92233720368547.75808"), std::out_of_range);
 }

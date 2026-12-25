@@ -2,6 +2,7 @@
 #include <curl/curl.h>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 
 static size_t collectResponse(char* data, size_t size, size_t count, void* output)
 {
@@ -9,19 +10,34 @@ static size_t collectResponse(char* data, size_t size, size_t count, void* outpu
     return size * count;
 }
 
-// Example: "5.12" becomes 512000 without floating-point rounding.
-static int64_t priceUnits(std::string price)
+int64_t parseCoinbasePrice(const std::string& price)
 {
-    auto dot = price.find('.');
-    size_t decimals = 0;
-    if (dot != std::string::npos) {
-        while (price.back() == '0') price.pop_back();
-        decimals = price.size() - dot - 1;
-        price.erase(dot, 1);
+    std::string whole;
+    std::string fraction;
+    bool afterDot = false;
+
+    for (char c : price) {
+        if (c == '.' && !afterDot) {
+            afterDot = true;
+        } else if (c < '0' || c > '9') {
+            throw std::runtime_error("Invalid Coinbase price");
+        } else if (!afterDot) {
+            whole += c;
+        } else if (fraction.size() < 5) {
+            fraction += c;
+        } else if (c != '0') {
+            throw std::runtime_error("Price exceeds five decimal places");
+        }
     }
-    if (price.empty() || decimals > 5 || price.find_first_not_of("0123456789") != std::string::npos)
-        throw std::runtime_error("Expected a price with up to five decimal places");
-    return std::stoll(price.append(5 - decimals, '0'));
+
+    if (whole.empty() && fraction.empty())
+        throw std::runtime_error("Empty Coinbase price");
+
+    // "123.45" becomes "123" + "45000" without floating-point rounding.
+    while (fraction.size() < 5)
+        fraction += '0';
+
+    return std::stoll(whole + fraction);
 }
 
 Quote getQuote(const std::string& symbol)
@@ -44,7 +60,7 @@ Quote getQuote(const std::string& symbol)
     if (result != CURLE_OK) throw std::runtime_error(curl_easy_strerror(result));
 
     auto book = nlohmann::json::parse(response);
-    return Quote{priceUnits(book.at("bids").at(0).at(0).get<std::string>()),
-                 priceUnits(book.at("asks").at(0).at(0).get<std::string>()),
+    return Quote{parseCoinbasePrice(book.at("bids").at(0).at(0).get<std::string>()),
+                 parseCoinbasePrice(book.at("asks").at(0).at(0).get<std::string>()),
                  book.at("sequence").get<uint64_t>(), symbol};
 }
