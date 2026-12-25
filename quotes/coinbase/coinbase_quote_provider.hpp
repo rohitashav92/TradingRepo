@@ -5,8 +5,8 @@
 class CoinBaseQuoteProvider : public IQuoteProvider
 {
 public:
-    Quote get_quote(const std::string& symbol) override
+    Quote getQuote(const std::string& symbol) override
     {
-        return getQuote(symbol);
+        return fetchCoinbaseQuote(symbol);
     }
 };

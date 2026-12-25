@@ -6,5 +6,5 @@ class IQuoteProvider
 {
 public:
     virtual ~IQuoteProvider() = default;
-    virtual Quote get_quote(const std::string& symbol) = 0;
+    virtual Quote getQuote(const std::string& symbol) = 0;
 };

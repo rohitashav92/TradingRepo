@@ -40,7 +40,7 @@ int64_t parseCoinbasePrice(const std::string& price)
     return std::stoll(whole + fraction);
 }
 
-Quote getQuote(const std::string& symbol)
+Quote fetchCoinbaseQuote(const std::string& symbol)
 {
     if (symbol.empty() || symbol.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-") != std::string::npos)
         throw std::invalid_argument("Use a Coinbase symbol such as BTC-USD");

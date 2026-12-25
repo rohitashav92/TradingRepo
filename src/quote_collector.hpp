@@ -2,7 +2,7 @@
 #include <iostream>
 #include <string>
 #include<vector>
-#include "coinbase/live_quotes.hpp"
+#include "quote_provider.hpp"
 
 using namespace std;
 
@@ -13,14 +13,14 @@ class QuoteCollector
         std::string spreadsymbol;
         int tickcount;
 
-    void collect_quotes()
+    void collect_quotes(IQuoteProvider* iqp)
     {
-        Quote lastq = getQuote(spreadsymbol);
+        Quote lastq = iqp->getQuote(spreadsymbol);
         quote_container.push_back(lastq);
 
         while (quote_container.size()<tickcount)
         {   
-            Quote q = getQuote(spreadsymbol);
+            Quote q = iqp->getQuote(spreadsymbol);
             if (lastq != q)
             {
                 quote_container.push_back(q);
@@ -31,10 +31,10 @@ class QuoteCollector
     }
 
     public:
-        QuoteCollector(std::string symbol, int count)
+        QuoteCollector(std::string symbol, int count, IQuoteProvider* iqp)
         : spreadsymbol(symbol), tickcount(count)
         {
-            collect_quotes();
+            collect_quotes(iqp);
 
         }
         vector<Quote>get_quotes()
