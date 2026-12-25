@@ -4,6 +4,7 @@
 #include "quote_collector.hpp"
 #include "spread_monitor.hpp"
 #include "movement_monitor.hpp"
+#include <vector>
 
 
 TEST(LiveQuotesTest, ReceivesBitcoinQuote)
@@ -75,4 +76,38 @@ TEST(BidMovementTest, FiveQuotesGiveFourBidComparisons)
     int total = mm.get_bid_increases() + mm.get_bid_decreases() + mm.get_bid_unchanged();
 
     EXPECT_EQ(total, 4);
+}
+
+std::vector<Quote> get_fixed_quotes()
+{
+    std::vector<Quote> quotes;
+    quotes.reserve(4);
+
+    quotes.push_back(Quote{100, 102, 1, "AAPL"});
+    quotes.push_back(Quote{105, 108, 2, "AAPL"});
+    quotes.push_back(Quote{103, 108, 3, "AAPL"});
+    quotes.push_back(Quote{103, 110, 4, "AAPL"});
+    return quotes;
+}
+
+TEST(SpreadMonitorTest, FixedQuotes)
+{
+    SpreadMonitor sm(get_fixed_quotes());
+
+    EXPECT_EQ(sm.get_min_spread(), 2);
+    EXPECT_EQ(sm.get_max_spread(), 7);
+    EXPECT_DOUBLE_EQ(sm.get_avg_spread(), 4.25);
+}
+
+TEST(MovementMonitorTest, FixedQuotes)
+{
+    MovementMonitor mm(get_fixed_quotes());
+
+    EXPECT_EQ(mm.get_bid_increases(), 1);
+    EXPECT_EQ(mm.get_bid_decreases(), 1);
+    EXPECT_EQ(mm.get_bid_unchanged(), 1);
+
+    EXPECT_EQ(mm.get_ask_increases(), 2);
+    EXPECT_EQ(mm.get_ask_decreases(), 0);
+    EXPECT_EQ(mm.get_ask_unchanged(), 1);
 }
