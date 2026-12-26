@@ -11,7 +11,8 @@ if(BUILD_TESTING)
     add_subdirectory(quotes)
     add_executable(mini_trading_test 
                     Tests/market_data_test.cpp 
-                    Tests/order_test.cpp)
+                    Tests/order_test.cpp
+                    src/market_data_publisher.hpp)
     target_link_libraries(mini_trading_test gtest_main live_quotes)
     include(GoogleTest)
     gtest_discover_tests(mini_trading_test)

@@ -11,7 +11,8 @@ struct Quote
     uint64_t sequence;
     std::string symbol;
 
-    bool isValid()
+
+    bool isValid() const
     {
         if (bid<=0){
             std::cout <<"bid must be positive"<<std::endl;
@@ -20,10 +21,9 @@ struct Quote
         }
         if (ask<=0){
             return false;
-            throw std::invalid_argument("ask must be positive");
         }
         if (bid> ask){
-            throw std::invalid_argument("bid must not exceed ask");
+            return false;
         }
 
     return true;
