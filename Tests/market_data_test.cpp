@@ -6,6 +6,7 @@
 #include "spread_monitor.hpp"
 #include "movement_monitor.hpp"
 #include <vector>
+#include "market_data_publisher.hpp"
 
 
 TEST(LiveQuotesTest, ReceivesBitcoinQuote)
@@ -131,4 +132,47 @@ TEST(PriceTest, RejectsInvalidPrices)
     EXPECT_THROW(parseCoinbasePrice("1.2.3"), std::runtime_error);
     EXPECT_THROW(parseCoinbasePrice("1.000001"), std::runtime_error);
     EXPECT_THROW(parseCoinbasePrice("92233720368547.75808"), std::out_of_range);
+}
+
+
+TEST(SubscriberTest, IDTest)
+{
+    MarketDataPublisher md;
+    int callback1_called=0;
+    int callback2_called = 0;
+
+    std::function<void(const Quote&)>callback1 = [&callback1_called](const Quote&){callback1_called++;};
+    std::function<void(const Quote&)>callback2 =[&callback2_called](const Quote&){callback2_called++;};
+    int callback1_id = md.subscribe(callback1);
+    int callback2_id = md.subscribe(callback2);
+    Quote q{1,1,1,"AAPL"};
+    md.publish(q);
+    EXPECT_EQ(callback1_called,1);
+    EXPECT_EQ(callback2_called,1);
+    
+    md.unsubscribe(callback2_id);
+    md.publish(q);
+    EXPECT_EQ(callback1_called, 2);
+    EXPECT_EQ(callback2_called,1);
+
+    EXPECT_THROW(md.unsubscribe(-1), std::invalid_argument);
+
+
+    // you cannot save a lambda function in a vector but
+    // not search that lambda in vector because there is no name
+    // md.subscribe([](const Quote&){}); // lambda function need an id to unsubscribe
+}
+
+TEST(SubscriberTest, ManySubscribersTest )
+{
+    MarketDataPublisher <std::numeric_limits<int>::max()-1>md;
+
+    std::function< void(const Quote&)>callback = [](const Quote&){};
+    // for(int i=std::numeric_limits<int>::max(); i<std::numeric_limits<int>::max();i++)
+    // {
+    //     md.subscribe(callback);
+    // }
+    md.subscribe(callback);
+    EXPECT_THROW(md.subscribe(callback),std::invalid_argument);
+
 }
