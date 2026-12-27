@@ -17,3 +17,13 @@ Implement unsubscribe(id), duplicate subscribers, invalid empty callbacks. Decid
 
 Phase 4 — Tests and integration
 Write GoogleTest coverage for order of delivery, unsubscribe, and callback captures. Verify callbacks do not outlive captured objects
+
+## Issues
+
+### Mutable callbacks lose state between publications
+
+`publish()` copies the subscriber map so callbacks can safely unsubscribe during delivery. Each call runs a fresh copy of each callback. Changes to a lambda’s internal counter disappear when the snapshot is destroyed.
+
+For example, a mutable lambda that captures `count = 0` by value and prints `++count` produces `1, 1, 1` across three publications. Preserving that state would produce `1, 2, 3`.
+
+Deferred beyond the current scope. Any future fix should preserve safe self-unsubscription.
