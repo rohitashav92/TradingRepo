@@ -7,6 +7,7 @@
 #include "movement_monitor.hpp"
 #include <vector>
 #include "market_data_publisher.hpp"
+#include "random_quote_provider.hpp"
 
 
 TEST(LiveQuotesTest, ReceivesBitcoinQuote)
@@ -143,20 +144,19 @@ TEST(SubscriberTest, IDTest)
 
     std::function<void(const Quote&)>callback1 = [&callback1_called](const Quote&){callback1_called++;};
     std::function<void(const Quote&)>callback2 =[&callback2_called](const Quote&){callback2_called++;};
-    int callback1_id = md.subscribe(callback1);
-    int callback2_id = md.subscribe(callback2);
+    auto callbacksub1 = md.subscribe(callback1);
+    auto callbacksub2 = md.subscribe(callback2);
     Quote q{1,1,1,"AAPL"};
     md.publish(q);
     EXPECT_EQ(callback1_called,1);
     EXPECT_EQ(callback2_called,1);
     
-    md.unsubscribe(callback2_id);
+    callbacksub2.unsubscribe();
     md.publish(q);
     EXPECT_EQ(callback1_called, 2);
     EXPECT_EQ(callback2_called,1);
 
-    EXPECT_THROW(md.unsubscribe(-1), std::invalid_argument);
-
+    EXPECT_NO_THROW(callbacksub2.unsubscribe());
 
     // you cannot save a lambda function in a vector but
     // not search that lambda in vector because there is no name
@@ -175,4 +175,100 @@ TEST(SubscriberTest, ManySubscribersTest )
     md.subscribe(callback);
     EXPECT_THROW(md.subscribe(callback),std::invalid_argument);
 
+}
+
+TEST(PublisherTest, RandomQuoteIntegration)
+{
+    RandomQuoteProvider provider;
+    MarketDataPublisher md;
+    md.subscribe([](const Quote& q) {
+        std::cout << q.symbol << " "
+                  << q.bid << " "
+                  << q.ask << std::endl;
+    });
+    for (int i=0;i<10;i++)
+    {
+        Quote q = provider.getQuote("AAPL");
+        md.publish(q);
+    }
+}
+
+TEST(SubscriberTest, SelfUnbscribeDuringPublish)
+{
+    MarketDataPublisher md;
+    int countA=0;
+    int countB=0;
+    MarketDataPublisher<>::Subscription subidA = md.subscribe([&](const Quote&){
+        countA++;
+        subidA.unsubscribe();
+    });
+    auto subB = md.subscribe([&](const Quote&)
+    {
+        countB++;
+    });
+    Quote q{100, 102, 1, "AAPL"};
+
+    md.publish(q);
+
+    EXPECT_EQ(countA, 1);
+    EXPECT_EQ(countB, 1);
+
+    md.publish(q);
+
+    EXPECT_EQ(countA, 1);
+    EXPECT_EQ(countB, 2);
+
+    md.publish(q);
+
+    EXPECT_EQ(countA, 1);
+    EXPECT_EQ(countB, 3);
+}
+
+
+TEST(SubscriberTest, EmptyCallbackTest)
+{
+    MarketDataPublisher md;
+    EXPECT_THROW(md.subscribe(nullptr), std::invalid_argument);
+
+}
+
+TEST(SubscriberTest, CallbackOrderTest)
+{
+    MarketDataPublisher md;
+    std::vector<int> executionOrder;
+    auto suba = md.subscribe([&](const Quote&){
+        executionOrder.push_back(1);
+    });
+    auto subb = md.subscribe([&](const Quote&){
+        executionOrder.push_back(2);
+    });
+    auto subc = md.subscribe([&](const Quote&){
+        executionOrder.push_back(3);
+    });
+    Quote q{100, 102, 1, "AAPL"};
+    md.publish(q);
+    EXPECT_EQ(executionOrder, (std::vector<int>{1,2,3}));
+    subb.unsubscribe();
+    executionOrder.clear();
+    md.publish(q);
+    EXPECT_EQ(executionOrder, (std::vector<int>{1,3}));
+
+}
+
+TEST(SubscriberTest, CallbackLifetimeTest)
+{
+    MarketDataPublisher md;
+    int count = 0;
+    Quote q{100, 102, 1, "AAPL"};
+    {
+        auto sub = md.subscribe([&count](const Quote&) {
+            count++;
+        });
+
+        md.publish(q);
+        EXPECT_EQ(count, 1);
+    }
+
+        md.publish(q);
+        EXPECT_EQ(count, 1);
 }

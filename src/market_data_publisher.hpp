@@ -4,7 +4,6 @@
 #include <vector>
 #include <algorithm>
 #include <map>
-#include<gtest/gtest.h>
 
 template<int startidvalue =0>
 class MarketDataPublisher
@@ -12,18 +11,68 @@ class MarketDataPublisher
     private:
         int subscriber_id= startidvalue;
         std::map<int, std::function<void(const Quote&)>>subscribers;
+        void unsubscribe(const int subscriber_id)
+        {
+            if(subscribers.erase(subscriber_id))
+            {
+                std::cout<<"key erased"<<std::endl;
+            }
+            else
+            {
+                throw std::invalid_argument("key not found");
+            }
+            
+        }
 
     public:
         //subscribe()  → Store a function
-        int subscribe(std::function<void(const Quote&)> newfunc)
+        class Subscription
+            {
+                private:
+                    MarketDataPublisher& publisher;
+                    int subscriber_id;
+                    bool active = true;
+
+                public:
+
+                    Subscription(MarketDataPublisher& md,  int id  )
+                    :publisher(md), subscriber_id(id){};
+
+                    //Disable copy constructor
+                    Subscription(const Subscription&) = delete;
+
+                    //Disable copy assignment
+                    Subscription& operator=(const Subscription&) = delete;
+
+                    void unsubscribe()
+                    {
+                        if(active)
+                        {
+                            publisher.unsubscribe(subscriber_id);
+                            active = false;
+                        }
+                    }
+                    ~Subscription()
+                    {
+                        unsubscribe();
+                    };
+                
+            };
+        Subscription subscribe(std::function<void(const Quote&)> newfunc)
         {
+            if(!newfunc)
+            {
+                throw std::invalid_argument("Callback cannot be empty");
+            }
+
             if(subscriber_id==std::numeric_limits<int>::max())
             {
                 throw std::invalid_argument("maximum subscriber limit reached");
             }
             subscriber_id = subscriber_id+1;
+    
             subscribers.insert({subscriber_id, newfunc});
-            return subscriber_id;
+            return Subscription(*this, subscriber_id);
         }
        
         //publish()    → Execute all stored functions
@@ -33,20 +82,15 @@ class MarketDataPublisher
             {
                 throw std::invalid_argument("invalid quote");
             }
-            for(auto item:subscribers)
+            auto snapshot = subscribers;
+            for(const auto& item:snapshot) // this should be const auto&
             {
                 item.second(quote);
             }
         }
 
-        void unsubscribe(const int subscriber_id)
-        {
-            if (!subscribers.contains(subscriber_id))
-            {
-                throw std::invalid_argument("subscriber not found");
-            }
-            subscribers.erase(subscriber_id);
-        }
+        
+
 };
 /*
 1) passing the id in subscribe function
@@ -68,4 +112,5 @@ post trade system
 vector
 
 */
+//composition over inheritance
 
