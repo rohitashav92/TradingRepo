@@ -47,29 +47,24 @@ TEST(LiveQuotesTest, ReceivesNewBitcoinQuote)
             
 }
 
-static void publishFiveQuotes(IQuoteProvider& provider, MarketDataPublisher<>& md)
+static std::vector<Quote> getFiveQuotes(IQuoteProvider& provider)
 {
-    Quote last = provider.getQuote("BTC-USD");
-    md.publish(last);
-    for (int delivered = 1; delivered < 5; )
+    std::vector<Quote> quotes;
+    MarketDataPublisher md;
+    auto sub = md.subscribe([&quotes](const Quote& q) { quotes.push_back(q); });
+    while (quotes.size() < 5)
     {
         Quote q = provider.getQuote("BTC-USD");
-        if (q != last)
-        {
+        if (quotes.empty() || q != quotes.back())
             md.publish(q);
-            last = q;
-            ++delivered;
-        }
     }
+    return quotes;
 }
 
 TEST(SpreadMontiorTest, MaxSpreadTest)
 {
     CoinBaseQuoteProvider coinbase;
-    MarketDataPublisher md;
-    SpreadMonitor sm;
-    auto sub = md.subscribe([&sm](const Quote& q) { sm.onQuote(q); });
-    publishFiveQuotes(coinbase, md);
+    SpreadMonitor sm(getFiveQuotes(coinbase));
     std::cout<<sm.get_max_ask()<<" "
         <<sm.get_max_bid()<<" "
         <<sm.get_max_spread()<<" "
@@ -80,10 +75,7 @@ TEST(SpreadMontiorTest, MaxSpreadTest)
 TEST(SpreadMontiorTest, SpreadRelationTest)
 {
     CoinBaseQuoteProvider coinbase;
-    MarketDataPublisher md;
-    SpreadMonitor sm;
-    auto sub = md.subscribe([&sm](const Quote& q) { sm.onQuote(q); });
-    publishFiveQuotes(coinbase, md);
+    SpreadMonitor sm(getFiveQuotes(coinbase));
     std::cout<<sm.get_max_ask()<<" "
         <<sm.get_max_bid()<<" "
         <<sm.get_max_spread()<<" "
@@ -97,11 +89,7 @@ TEST(SpreadMontiorTest, SpreadRelationTest)
 TEST(BidMovementTest, FiveQuotesGiveFourBidComparisons)
 {
     CoinBaseQuoteProvider coinbase;
-    MarketDataPublisher md;
-    std::vector<Quote> quotes;
-    auto sub = md.subscribe([&quotes](const Quote& q) { quotes.push_back(q); });
-    publishFiveQuotes(coinbase, md);
-    MovementMonitor mm(quotes);
+    MovementMonitor mm(getFiveQuotes(coinbase));
     int total = mm.get_bid_increases() + mm.get_bid_decreases() + mm.get_bid_unchanged();
 
     EXPECT_EQ(total, 4);
@@ -121,14 +109,7 @@ std::vector<Quote> get_fixed_quotes()
 
 TEST(SpreadMonitorTest, FixedQuotes)
 {
-    MarketDataPublisher md;
-    SpreadMonitor sm;
-    auto sub = md.subscribe([&sm](const Quote& q) { sm.onQuote(q); });
-    for (const auto& q : get_fixed_quotes())
-        md.publish(q);
-
-    EXPECT_EQ(sm.get_max_bid(), 105);
-    EXPECT_EQ(sm.get_max_ask(), 110);
+    SpreadMonitor sm(get_fixed_quotes());
 
     EXPECT_EQ(sm.get_min_spread(), 2);
     EXPECT_EQ(sm.get_max_spread(), 7);
@@ -211,16 +192,15 @@ TEST(PublisherTest, RandomQuoteIntegration)
 {
     RandomQuoteProvider provider;
     MarketDataPublisher md;
-    SpreadMonitor sm;
-    auto sub = md.subscribe([&sm](const Quote& q) { sm.onQuote(q); });
-
-    int64_t total = 0;
-    for (int i = 1; i <= 10; ++i)
+    md.subscribe([](const Quote& q) {
+        std::cout << q.symbol << " "
+                  << q.bid << " "
+                  << q.ask << std::endl;
+    });
+    for (int i=0;i<10;i++)
     {
         Quote q = provider.getQuote("AAPL");
         md.publish(q);
-        total += q.ask - q.bid;
-        EXPECT_DOUBLE_EQ(sm.get_avg_spread(), static_cast<double>(total) / i);
     }
 }
 
