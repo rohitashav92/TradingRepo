@@ -36,6 +36,12 @@ struct Quote
                sequence == other.sequence &&
                symbol == other.symbol;
     }
+    bool operator>(const Quote& other) const
+    {
+        return
+               sequence > other.sequence &&
+               symbol == other.symbol;
+    }
 
 };
 

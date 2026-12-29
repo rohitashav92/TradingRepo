@@ -47,24 +47,24 @@ TEST(LiveQuotesTest, ReceivesNewBitcoinQuote)
             
 }
 
-static std::vector<Quote> getFiveQuotes(IQuoteProvider& provider)
+static std::vector<Quote> getFiveQuotes(const std::string& providerName)
 {
     std::vector<Quote> quotes;
     MarketDataPublisher md;
-    auto sub = md.subscribe([&quotes](const Quote& q) { quotes.push_back(q); });
+    auto sub = md.subscribe(providerName, "BTC-USD", [&quotes](const Quote& q) {
+        if (quotes.empty() || q != quotes.back())
+            quotes.push_back(q);
+    });
     while (quotes.size() < 5)
     {
-        Quote q = provider.getQuote("BTC-USD");
-        if (quotes.empty() || q != quotes.back())
-            md.publish(q);
+        md.publish();
     }
     return quotes;
 }
 
 TEST(SpreadMontiorTest, MaxSpreadTest)
 {
-    CoinBaseQuoteProvider coinbase;
-    SpreadMonitor sm(getFiveQuotes(coinbase));
+    SpreadMonitor sm(getFiveQuotes("coinbase"));
     std::cout<<sm.get_max_ask()<<" "
         <<sm.get_max_bid()<<" "
         <<sm.get_max_spread()<<" "
@@ -74,8 +74,7 @@ TEST(SpreadMontiorTest, MaxSpreadTest)
 
 TEST(SpreadMontiorTest, SpreadRelationTest)
 {
-    CoinBaseQuoteProvider coinbase;
-    SpreadMonitor sm(getFiveQuotes(coinbase));
+    SpreadMonitor sm(getFiveQuotes("coinbase"));
     std::cout<<sm.get_max_ask()<<" "
         <<sm.get_max_bid()<<" "
         <<sm.get_max_spread()<<" "
@@ -88,8 +87,7 @@ TEST(SpreadMontiorTest, SpreadRelationTest)
 
 TEST(BidMovementTest, FiveQuotesGiveFourBidComparisons)
 {
-    CoinBaseQuoteProvider coinbase;
-    MovementMonitor mm(getFiveQuotes(coinbase));
+    MovementMonitor mm(getFiveQuotes("coinbase"));
     int total = mm.get_bid_increases() + mm.get_bid_decreases() + mm.get_bid_unchanged();
 
     EXPECT_EQ(total, 4);
@@ -155,15 +153,14 @@ TEST(SubscriberTest, IDTest)
 
     std::function<void(const Quote&)>callback1 = [&callback1_called](const Quote&){callback1_called++;};
     std::function<void(const Quote&)>callback2 =[&callback2_called](const Quote&){callback2_called++;};
-    auto callbacksub1 = md.subscribe(callback1);
-    auto callbacksub2 = md.subscribe(callback2);
-    Quote q{1,1,1,"AAPL"};
-    md.publish(q);
+    auto callbacksub1 = md.subscribe("coinbase", "BTC-USD", callback1);
+    auto callbacksub2 = md.subscribe("random", "BTC-USD", callback2);
+    md.publish();
     EXPECT_EQ(callback1_called,1);
     EXPECT_EQ(callback2_called,1);
     
     callbacksub2.unsubscribe();
-    md.publish(q);
+    md.publish();
     EXPECT_EQ(callback1_called, 2);
     EXPECT_EQ(callback2_called,1);
 
@@ -183,24 +180,21 @@ TEST(SubscriberTest, ManySubscribersTest )
     // {
     //     md.subscribe(callback);
     // }
-    md.subscribe(callback);
-    EXPECT_THROW(md.subscribe(callback),std::invalid_argument);
-
+    auto sub = md.subscribe("random", "AAPL", callback);
+    EXPECT_THROW(md.subscribe("random", "AAPL", callback),
+                std::invalid_argument);
 }
 
 TEST(PublisherTest, RandomQuoteIntegration)
 {
-    RandomQuoteProvider provider;
     MarketDataPublisher md;
-    md.subscribe([](const Quote& q) {
-        std::cout << q.symbol << " "
+    auto sub = md.subscribe("random", "AAPL", [](const Quote& q) {        std::cout << q.symbol << " "
                   << q.bid << " "
                   << q.ask << std::endl;
     });
     for (int i=0;i<10;i++)
     {
-        Quote q = provider.getQuote("AAPL");
-        md.publish(q);
+        md.publish();
     }
 }
 
@@ -209,27 +203,26 @@ TEST(SubscriberTest, SelfUnbscribeDuringPublish)
     MarketDataPublisher md;
     int countA=0;
     int countB=0;
-    MarketDataPublisher<>::Subscription subidA = md.subscribe([&](const Quote&){
+    MarketDataPublisher<>::Subscription subidA = md.subscribe("coinbase", "BTC-USD", [&](const Quote&){
         countA++;
         subidA.unsubscribe();
     });
-    auto subB = md.subscribe([&](const Quote&)
+    auto subB = md.subscribe("coinbase", "BTC-USD", [&](const Quote&)
     {
         countB++;
     });
-    Quote q{100, 102, 1, "AAPL"};
 
-    md.publish(q);
+    md.publish();
 
     EXPECT_EQ(countA, 1);
     EXPECT_EQ(countB, 1);
 
-    md.publish(q);
+    md.publish();
 
     EXPECT_EQ(countA, 1);
     EXPECT_EQ(countB, 2);
 
-    md.publish(q);
+    md.publish();
 
     EXPECT_EQ(countA, 1);
     EXPECT_EQ(countB, 3);
@@ -239,7 +232,7 @@ TEST(SubscriberTest, SelfUnbscribeDuringPublish)
 TEST(SubscriberTest, EmptyCallbackTest)
 {
     MarketDataPublisher md;
-    EXPECT_THROW(md.subscribe(nullptr), std::invalid_argument);
+    EXPECT_THROW(md.subscribe("random", "AAPL", nullptr), std::invalid_argument);
 
 }
 
@@ -247,21 +240,20 @@ TEST(SubscriberTest, CallbackOrderTest)
 {
     MarketDataPublisher md;
     std::vector<int> executionOrder;
-    auto suba = md.subscribe([&](const Quote&){
+    auto suba = md.subscribe("random", "AAPL", [&](const Quote&){
         executionOrder.push_back(1);
     });
-    auto subb = md.subscribe([&](const Quote&){
+    auto subb = md.subscribe("random", "AAPL", [&](const Quote&){
         executionOrder.push_back(2);
     });
-    auto subc = md.subscribe([&](const Quote&){
+    auto subc = md.subscribe("random", "AAPL", [&](const Quote&){
         executionOrder.push_back(3);
     });
-    Quote q{100, 102, 1, "AAPL"};
-    md.publish(q);
+    md.publish();
     EXPECT_EQ(executionOrder, (std::vector<int>{1,2,3}));
     subb.unsubscribe();
     executionOrder.clear();
-    md.publish(q);
+    md.publish();
     EXPECT_EQ(executionOrder, (std::vector<int>{1,3}));
 
 }
@@ -270,16 +262,13 @@ TEST(SubscriberTest, CallbackLifetimeTest)
 {
     MarketDataPublisher md;
     int count = 0;
-    Quote q{100, 102, 1, "AAPL"};
     {
-        auto sub = md.subscribe([&count](const Quote&) {
+        auto sub = md.subscribe("random", "AAPL", [&count](const Quote&) {
             count++;
         });
-
-        md.publish(q);
+        md.publish();
         EXPECT_EQ(count, 1);
     }
-
-        md.publish(q);
-        EXPECT_EQ(count, 1);
+    md.publish();
+    EXPECT_EQ(count, 1);
 }
